@@ -10,7 +10,7 @@ otherwise all fetched from the origin (`cf-cache-status: DYNAMIC`).
   still has no key cookie (e.g. logging in from a cached page). Anyone with a key cookie, a
   session or a login, and every POST response, works exactly as before.
 * Pages that look the same to every logged-out visitor (templates `home`, `qa`, `questions`,
-  `question`, `unanswered`, `tags`, `tag`, `categories`) get
+  `question`, `unanswered`, `tags`, `tag`, `categories`, `category`, `blog`) get
   `Cache-Control: public, max-age=0, s-maxage=600`; everything else gets
   `Cache-Control: private, no-store`.
 
@@ -23,8 +23,25 @@ Cached pages do not increase question view counts (Q2A counts views while render
   `TEST_TOKEN` (not in git) as the request header `X-Edge-Cache-Test`.
 * Kill switch without touching files: set the Q2A option `q2a_edge_cache_off` to `1`.
 
-In `.htaccess`, `mod_expires` is turned off for `index.php` so it does not append
-`max-age`/`Expires` to these headers.
+In `.htaccess`:
+
+* `mod_expires` is turned off for `index.php` so it does not append `max-age`/`Expires` to these
+  headers.
+* Cloudflare fills its cache with requests that have no `Accept-Encoding`, so `mod_deflate` sent
+  those pages uncompressed (~5x the bytes). For GET requests with a `CF-Ray` header and no
+  `Accept-Encoding`, the header is set to `gzip`; Cloudflare decompresses for visitors that need it.
+  (`CF-Connecting-IP` cannot be used: `mod_remoteip` removes it.)
+
+  ```
+  <IfModule mod_headers.c>
+  <If "-n req('CF-Ray') && -z req('Accept-Encoding') && %{REQUEST_METHOD} == 'GET'">
+  RequestHeader set Accept-Encoding "gzip"
+  </If>
+  </IfModule>
+  ```
+
+Requests made with the test token also get an `X-Edge-Cache-Template` header showing the template
+and why a page was or was not marked shareable.
 
 ## Cloudflare Cache Rule
 
